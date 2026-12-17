@@ -1762,8 +1762,41 @@
         .then(function () { if (timer) clearTimeout(timer); });
     }
 
+    /* ========================================================
+       閲覧数の記録 — ページを開いたとき、1セッションに1回だけ ?action=hit を送る。
+       送るのは action=hit だけ（個人情報なし）。レスポンスは読まない・失敗しても何もしない。
+       開発中の数え間違いを防ぐため、localhost / file: / ?nohit のときは送らない。
+       詳細パネルを開いたときには数えない（ここは起動時に1回呼ぶだけ）。
+    ======================================================== */
+    var HIT_URL  = DATA_URL.replace('format=json', 'action=hit');
+    var HIT_FLAG = 'tsubakimori-hit-v1';
+
+    function shouldSkipHit() {
+      var h = location.hostname;
+      return location.protocol === 'file:' ||
+             h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1' ||
+             /\.localhost$/.test(h) ||
+             /[?&]nohit(=|&|$)/.test(location.search);
+    }
+
+    function recordHit(ignoreSkip) {
+      try {
+        if (!ignoreSkip && shouldSkipHit()) return;
+        try {
+          if (sessionStorage.getItem(HIT_FLAG)) return;
+          sessionStorage.setItem(HIT_FLAG, '1');
+        } catch (e) { /* storage が使えないときは毎回送る */ }
+        if (window.fetch) {
+          fetch(HIT_URL, { mode: 'no-cors', keepalive: true }).catch(function () {});
+        } else {
+          new Image().src = HIT_URL;
+        }
+      } catch (e) { /* 閲覧数の記録は表示に影響させない */ }
+    }
+
     applyCached();
     loadLive();
+    recordHit();
 
     /* Handle direct hash on load */
     (function () {
